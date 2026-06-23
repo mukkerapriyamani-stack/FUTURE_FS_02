@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lead Management CRM</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 font-sans leading-normal tracking-normal">
+
+    <nav class="bg-blue-600 p-4 text-white shadow-md">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-bold">📈 Client Lead CRM</h1>
+            <span class="bg-blue-700 px-3 py-1 rounded text-sm font-semibold">Admin Panel Dashboard</span>
+        </div>
+    </nav>
+
+    <div class="container mx-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <div class="bg-white p-6 rounded-lg shadow-md h-fit">
+            <h2 class="text-xl font-semibold mb-4 text-gray-700">Simulate Website Lead</h2>
+            <form id="leadForm" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-600">Full Name</label>
+                    <input type="text" id="name" required class="w-full mt-1 p-2 border rounded-md focus:ring-2 focus:ring-blue-400 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-600">Email Address</label>
+                    <input type="email" id="email" required class="w-full mt-1 p-2 border rounded-md focus:ring-2 focus:ring-blue-400 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-600">Source Origin</label>
+                    <input type="text" id="source" value="Contact Form" class="w-full mt-1 p-2 border rounded-md focus:ring-2 focus:ring-blue-400 outline-none">
+                </div>
+                <button type="submit" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded transition duration-200">
+                    Submit New Lead
+                </button>
+            </form>
+        </div>
+
+        <div class="lg:col-span-2 bg-white p-6 rounded-lg shadow-md">
+            <h2 class="text-xl font-semibold mb-4 text-gray-700">Active Business Pipeline</h2>
+            <div class="overflow-x-auto">
+                <table class="min-w-full bg-white border border-gray-200">
+                    <thead>
+                        <tr class="bg-gray-50 border-b border-gray-200 text-gray-600 text-left text-sm uppercase font-semibold">
+                            <th class="py-3 px-4">Lead Details</th>
+                            <th class="py-3 px-4">Source</th>
+                            <th class="py-3 px-4">Status</th>
+                            <th class="py-3 px-4">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leadTableBody" class="text-gray-700 text-sm">
+                        </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = '/api/leads';
+
+        // 1. Pull leads array data from the server API and build HTML rows
+        async function fetchLeads() {
+            try {
+                const response = await fetch(API_URL);
+                const leads = await response.json();
+                const tbody = document.getElementById('leadTableBody');
+                tbody.innerHTML = '';
+
+                if (leads.length === 0) {
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="4" class="py-8 text-center text-gray-400 italic">
+                                No leads in pipeline yet. Submit a new lead using the form on the left!
+                            </td>
+                        </tr>
+                    `;
+                    return;
+                }
+
+                leads.forEach(lead => {
+                    const statusColors = {
+                        'New': 'bg-blue-100 text-blue-800',
+                        'Contacted': 'bg-yellow-100 text-yellow-800',
+                        'Converted': 'bg-green-100 text-green-800'
+                    };
+
+                    const notesHtml = lead.notes.map(note => `
+                        <li class="text-xs text-gray-500 list-disc ml-4 mt-0.5">${escapeHTML(note)}</li>
+                    `).join('');
+
+                    const row = document.createElement('tr');
+                    row.className = "border-b border-gray-100 hover:bg-gray-50 transition duration-150";
+                    row.innerHTML = `
+                        <td class="py-4 px-4">
+                            <div class="font-bold text-gray-800">${escapeHTML(lead.name)}</div>
+                            <div class="text-xs text-gray-500">${escapeHTML(lead.email)}</div>
+                            <ul class="mt-2 space-y-1">${notesHtml}</ul>
+                        </td>
+                        <td class="py-4 px-4 text-gray-500">${escapeHTML(lead.source)}</td>
+                        <td class="py-4 px-4">
+                            <select onchange="updateStatus(${lead.id}, this.value)" class="p-1 rounded text-sm font-medium focus:outline-none ${statusColors[lead.status] || 'bg-gray-100'}">
+                                <option value="New" ${lead.status === 'New' ? 'selected' : ''}>New</option>
+                                <option value="Contacted" ${lead.status === 'Contacted' ? 'selected' : ''}>Contacted</option>
+                                <option value="Converted" ${lead.status === 'Converted' ? 'selected' : ''}>Converted</option>
+                            </select>
+                        </td>
+                        <td class="py-4 px-4">
+                            <button onclick="addNotePrompt(${lead.id})" class="text-xs bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold py-1 px-2 rounded shadow-sm transition">
+                                + Add Note
+                            </button>
+                        </td>
+                    `;
+                    tbody.appendChild(row);
+                });
+            } catch (error) {
+                console.error("Critical error mapping remote server payloads:", error);
+            }
+        }
+
+        // 2. Capture Form Submissions securely
+        document.getElementById('leadForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const name = document.getElementById('name').value;
+            const email = document.getElementById('email').value;
+            const source = document.getElementById('source').value;
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, email, source })
+                });
+
+                if (response.ok) {
+                    document.getElementById('leadForm').reset();
+                    document.getElementById('source').value = "Contact Form"; 
+                    fetchLeads(); // Instantly displays your new user entry
+                }
+            } catch (error) {
+                console.error("Error creating a lead record entry:", error);
+            }
+        });
+
+        // 3. Mutate Lead status via dropdown selectors
+        async function updateStatus(id, newStatus) {
+            try {
+                await fetch(`${API_URL}/${id}/status`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status: newStatus })
+                });
+                fetchLeads(); 
+            } catch (error) {
+                console.error("Failed executing remote server status swap:", error);
+            }
+        }
+
+        // 4. Capture browser popup prompt notes
+        async function addNotePrompt(id) {
+            const note = prompt("Enter follow-up note details:");
+            if (!note || note.trim() === "") return;
+
+            try {
+                await fetch(`${API_URL}/${id}/notes`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ note: note.trim() })
+                });
+                fetchLeads();
+            } catch (error) {
+                console.error("Failed adding management text string entry:", error);
+            }
+        }
+
+        // Helper framework sanitizer utility against HTML injection
+        function escapeHTML(str) {
+            return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+
+        // Initialize execution setup loop
+        fetchLeads();
+    </script>
+</body>
+</html>
